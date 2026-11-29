@@ -90,6 +90,15 @@ def gender_swap(text, rng=random, vocab=None):
     return " ".join(toks), f"wrong gender ('{old} {toks[i + 1]}' -> '{new} {toks[i + 1]}')"
 
 
+# each correct possessive -> wrong forms a learner might use
+POSSESSIVES = {"min": ["mitt", "mina"], "din": ["ditt", "dina"], "sin": ["sitt", "sina"],
+               "vår": ["vårt", "våra"], "mitt": ["min", "mina"], "ditt": ["din", "dina"],
+               "sitt": ["sin", "sina"], "vårt": ["vår", "våra"], "mina": ["min", "mitt"],
+               "dina": ["din", "ditt"], "sina": ["sin", "sitt"], "våra": ["vår", "vårt"]}
+COMPARATIVE_CUES = {"blir", "är", "var", "blev", "bli", "mycket", "lite", "allt", "ännu",
+                    "något", "betydligt"}
+
+
 def adjective_agreement(text, rng=random, vocab=None):
     """ett stort hus -> ett stor hus ; en stor bil -> en stort bil"""
     toks = text.split()
@@ -110,6 +119,27 @@ def adjective_agreement(text, rng=random, vocab=None):
         if vocab is not None and new not in vocab:
             continue
         cands.append((i + 1, new))
+    for i in range(len(toks)):
+        w, p = split_punct(toks[i])
+        wl = w.lower()
+        nxt = split_punct(toks[i + 1])[0] if i + 1 < len(toks) else ""
+        # possessives: mina nycklar -> min nycklar ; mitt hus -> min hus ; min bil -> mitt bil
+        if wl in POSSESSIVES and nxt and _is_plain_word(nxt) and nxt not in FUNCTION:
+            new = rng.choice(POSSESSIVES[wl])
+            cands.append((i, (new.capitalize() if w[0].isupper() else new) + p))
+        # predicative: den blir mjuk -> den blir mjukt
+        if i + 2 < len(toks) and wl in ("den", "han", "hon") \
+                and toks[i + 1].lower() in ("är", "var", "blir", "blev"):
+            adj, ap = split_punct(toks[i + 2])
+            if _is_plain_word(adj) and not adj.endswith("t") and adj not in FUNCTION \
+                    and adj not in SENT_ADVERBS and adj not in INTENSIFIERS \
+                    and vocab is not None and adj + "t" in vocab:
+                cands.append((i + 2, adj + "t" + ap))
+        # comparative: blir kortare -> blir mer kort
+        if _is_plain_word(w) and w.endswith("are") and len(w) >= 6 and vocab is not None \
+                and w[:-3] in vocab \
+                and ((i > 0 and toks[i - 1].lower() in COMPARATIVE_CUES) or nxt.lower() == "än"):
+            cands.append((i, "mer " + w[:-3] + p))
     if not cands:
         return None
     j, new = rng.choice(cands)
@@ -211,7 +241,9 @@ def verb_form(text, rng=random, vocab=None):
                 if w.lower() in SUBJ or w.lower() in SENT_ADVERBS:
                     continue
                 if _is_plain_word(w) and len(w) > 4:
-                    if w.endswith("at"):
+                    if w.endswith("it") and len(w) > 4:
+                        new = w[:-2] + "at"                 # stigit -> stigat, skrivit -> skrivat
+                    elif w.endswith("at"):
                         new = w[:-2] + rng.choice(["ade", "ad"])
                     elif w.endswith("t") and w[-2] in "lnrgmvd":
                         new = w[:-1] + rng.choice(["de", "d"])
@@ -372,9 +404,11 @@ NOT_PLURAL_NOUN = PREPOSITIONS | FUNCTION | SENT_ADVERBS | NOT_VERB | {
 
 
 def plural_form(text, rng=random, vocab=None):
-    """många skolor -> många skolar ; två barn -> två barner"""
+    """många skolor -> många skolar ; två barn -> två barner ; fler -> mer"""
     toks = text.split()
-    cands = []
+    cands = [(i, "mer" + split_punct(t)[1], "fler", "mer") for i, t in enumerate(toks[:-1])
+             if split_punct(t)[0] == "fler" and _is_plain_word(split_punct(toks[i + 1])[0])
+             and split_punct(toks[i + 1])[0] not in FUNCTION]
     for i in range(len(toks) - 1):
         if toks[i].lower() not in PLURAL_DETS:
             continue
