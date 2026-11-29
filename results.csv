@@ -1,3 +1,4 @@
 run,model,data,loss,dev_toy_spearman,dev_toy_auc,time_s,samples_per_min,hardware,notes
 B0,ModernBERT-large frozen + SVR (their baseline),toy 478,-,0.529,0.784,12.6,570,Colab T4,reproduced; time dominated by model loading
 E1,ModernBERT-base fine-tuned (mean pooling),fineweb2 30k pairs + toy x5,MSE + 0.5 rank,0.683,0.865,10.0,722,Colab T4,first fine-tune; 2 epochs lr 5e-5
+E2,ModernBERT-base fine-tuned (mean pooling),fineweb2 30k pairs v2 generators + toy x5,MSE + 0.5 rank,0.772,0.917,10.7,675,Colab T4,generators refined after error analysis on dev-toy (optimistic); synthetic dev 0.860/0.987; dev-toy peaked 0.780/0.935 at step 1500
