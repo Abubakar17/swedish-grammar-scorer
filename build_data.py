@@ -1,0 +1,198 @@
+"""Build the synthetic training set: clean Swedish text -> (good, corrupted) pairs.
+
+Usage (Colab):
+    python build_data.py --n_texts 50000 --out data/built
+    python build_data.py --source file --file my_clean.txt --n_texts 1000   # local test
+
+Output: <out>/train.jsonl and <out>/dev.jsonl. Each line:
+    {"id", "text", "score", "label", "n_errors", "errors", "group", "source"}
+"""
+
+import argparse
+import collections
+import hashlib
+import json
+import random
+import re
+from pathlib import Path
+
+import corrupt
+
+# How many errors a corrupted copy gets. Matches the toy data: ~78% one error,
+# ~15% two, ~7% three or more.
+N_ERRORS_PROBS = {1: 0.78, 2: 0.15, 3: 0.07}
+
+# Target share of each error type, from counting the keywords in their 239 poor texts.
+TARGET_MIX = {"agreement": 43, "verb_form": 42, "definite": 32, "gender": 30, "v2": 37,
+              "negation": 34, "pronoun": 18, "preposition": 18, "plural": 15,
+              "compound": 15, "missing_subject": 9}
+
+SENT_SPLIT = re.compile(r"(?<=[.!?])\s+(?=[A-ZÅÄÖ])")
+
+
+# ---------------------------------------------------------------- clean text
+def looks_clean(s):
+    """Keep sentences that look like ordinary running Swedish prose."""
+    if not (15 <= len(s) <= 250) or not s[0].isupper() or s[-1] not in ".!?":
+        return False
+    if any(c in s for c in "()[]{}|=*#<>/\\\"") or "  " in s:
+        return False
+    letters = sum(c.isalpha() or c == " " for c in s)
+    if letters / len(s) < 0.9:                  # lots of digits/symbols = tables, dates
+        return False
+    if sum(w[0].isupper() for w in s.split()[1:]) > len(s.split()) / 3:
+        return False                            # name lists, titles
+    return True
+
+
+def chunk_paragraph(paragraph, rng, max_sents=3):
+    """Split a paragraph into texts of 1-3 consecutive sentences, like the toy data."""
+    sents = [s.strip() for s in SENT_SPLIT.split(paragraph) if looks_clean(s.strip())]
+    chunks, i = [], 0
+    while i < len(sents):
+        k = rng.choices([1, 2, 3], weights=[0.6, 0.3, 0.1])[0]
+        k = min(k, max_sents, len(sents) - i)
+        text = " ".join(sents[i:i + k])
+        if len(text) <= 300:
+            chunks.append(text)
+        i += k
+    return chunks
+
+
+def wikipedia_texts(n_texts, rng, seed, per_article=3):
+    """Stream Swedish Wikipedia (CC BY-SA 4.0) and yield short clean chunks."""
+    from datasets import load_dataset
+    ds = load_dataset("wikimedia/wikipedia", "20231101.sv", split="train", streaming=True)
+    ds = ds.shuffle(seed=seed, buffer_size=10_000)
+    seen, count = set(), 0
+    for article in ds:
+        taken = 0
+        for paragraph in article["text"].split("\n"):
+            for chunk in chunk_paragraph(paragraph, rng):
+                if chunk in seen:
+                    continue
+                seen.add(chunk)
+                yield chunk
+                count += 1
+                taken += 1
+                if count >= n_texts:
+                    return
+                if taken >= per_article:          # spread across many articles
+                    break
+            if taken >= per_article:
+                break
+
+
+def file_texts(path, n_texts, rng):
+    """One paragraph per line; handy for testing without downloading Wikipedia."""
+    seen, out = set(), []
+    for line in open(path, encoding="utf-8"):
+        for chunk in chunk_paragraph(line.strip(), rng):
+            if chunk not in seen:
+                seen.add(chunk)
+                out.append(chunk)
+    rng.shuffle(out)
+    return out[:n_texts]
+
+
+# ---------------------------------------------------------------- pairs
+def split_of(group, dev_fraction):
+    """Deterministic split by hashing the group id: a pair never straddles splits."""
+    h = int(hashlib.md5(group.encode()).hexdigest(), 16) % 10_000
+    return "dev" if h < dev_fraction * 10_000 else "train"
+
+
+def make_pairs(clean_texts, rng, vocab):
+    """For every clean text: one good row + one corrupted row (when a generator applies)."""
+    used = collections.Counter()
+    target_total = sum(TARGET_MIX.values())
+    rows = []
+    for i, text in enumerate(clean_texts):
+        group = f"wiki-{i}"
+        rows.append({"text": text, "score": corrupt.score_for(0), "label": "good",
+                     "n_errors": 0, "errors": [], "group": group, "source": "wikipedia"})
+
+        # Favour error types that are behind their target share.
+        used_total = sum(used.values()) or 1
+        weights = {}
+        for name in corrupt.GENERATORS:
+            target_share = TARGET_MIX[name] / target_total
+            used_share = used[name] / used_total
+            if used_total > 200 and used_share > 1.5 * target_share:
+                weights[name] = 0.0                     # over-represented: skip for now
+            else:
+                weights[name] = target_share / (used_share + 0.01)
+        n = rng.choices(list(N_ERRORS_PROBS), weights=list(N_ERRORS_PROBS.values()))[0]
+        bad, errors = corrupt.corrupt(text, n, rng=rng, vocab=vocab, weights=weights)
+        if not errors:                  # nothing applied -> would duplicate the clean text
+            continue
+        used.update(e["type"] for e in errors)
+        rows.append({"text": bad, "score": corrupt.score_for(len(errors)), "label": "poor",
+                     "n_errors": len(errors), "errors": errors, "group": group,
+                     "source": "wikipedia"})
+    return rows, used
+
+
+def toy_rows(path):
+    """Their 478 hand-made examples, kept with their own scores."""
+    rows = []
+    for line in open(path, encoding="utf-8"):
+        r = json.loads(line)
+        rows.append({"text": r["text"], "score": r["score"], "label": r["label"],
+                     "n_errors": None, "errors": [r["error"]] if r["error"] else [],
+                     "group": f"toy-{r['group']}", "source": "toy"})
+    return rows
+
+
+# ---------------------------------------------------------------- main
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--source", choices=["wikipedia", "file"], default="wikipedia")
+    ap.add_argument("--file", help="text file for --source file")
+    ap.add_argument("--n_texts", type=int, default=50_000, help="number of clean texts")
+    ap.add_argument("--toy", default="data/train.jsonl", help="their toy train set ('' to skip)")
+    ap.add_argument("--dev_fraction", type=float, default=0.02)
+    ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--out", default="data/built")
+    args = ap.parse_args()
+
+    rng = random.Random(args.seed)
+    if args.source == "wikipedia":
+        clean = list(wikipedia_texts(args.n_texts, rng, args.seed))
+    else:
+        clean = file_texts(args.file, args.n_texts, rng)
+    print(f"clean texts: {len(clean)}")
+
+    vocab = corrupt.build_vocab(clean, min_count=3)
+    print(f"vocabulary: {len(vocab)} words")
+
+    rows, used = make_pairs(clean, rng, vocab)
+    if args.toy and Path(args.toy).exists():
+        rows += toy_rows(args.toy)
+
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    files = {s: open(out / f"{s}.jsonl", "w", encoding="utf-8") for s in ("train", "dev")}
+    split_counts = collections.Counter()
+    for i, r in enumerate(rows):
+        # toy rows always go to train: their test set is our dev-toy
+        split = "train" if r["source"] == "toy" else split_of(r["group"], args.dev_fraction)
+        files[split].write(json.dumps({"id": i, **r}, ensure_ascii=False) + "\n")
+        split_counts[split, r["label"]] += 1
+    for f in files.values():
+        f.close()
+
+    # ---- stats: put these in the paper's data section
+    print("\nrows per split/label:", dict(split_counts))
+    print("errors per text:", collections.Counter(r["n_errors"] for r in rows
+                                                  if r["source"] != "toy"))
+    total = sum(used.values())
+    print("\nerror type      used   share  target")
+    tgt_total = sum(TARGET_MIX.values())
+    for name in corrupt.GENERATORS:
+        print(f"{name:15s} {used[name]:6d}  {used[name] / total:5.1%}  "
+              f"{TARGET_MIX[name] / tgt_total:5.1%}")
+
+
+if __name__ == "__main__":
+    main()

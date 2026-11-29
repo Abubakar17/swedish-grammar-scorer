@@ -389,23 +389,30 @@ def score_for(n_errors):
 
 
 def corrupt(text, n_errors, rng=random, vocab=None, weights=None):
-    """Apply up to n_errors DIFFERENT generators, in random order.
+    """Apply up to n_errors DIFFERENT generators to one text.
 
-    Returns (new_text, [descriptions]). The list may be shorter than n_errors if
-    not enough generators apply; the label is always based on what really happened.
+    weights: optional {generator_name: weight}. Higher weight = tried earlier, so rare
+    error types can be favoured to keep the dataset balanced.
+
+    Returns (new_text, errors) where errors is a list of {"type", "desc"} dicts. The list
+    may be shorter than n_errors (or empty) if not enough generators apply; the label must
+    always be based on len(errors), i.e. on what really happened.
     """
     names = list(GENERATORS)
     rng.shuffle(names)
-    if weights:  # prefer rarer generators so error types stay balanced
-        names.sort(key=lambda n: -weights.get(n, 1.0) * rng.random())
+    if weights:
+        # weighted random order: each name gets key = random ** (1 / weight)
+        names.sort(key=lambda n: -(rng.random() ** (1.0 / max(weights.get(n, 1.0), 1e-6))))
     errors = []
     for name in names:
+        if weights and weights.get(name, 1.0) <= 0:   # weight 0 = this type is capped
+            continue
         if len(errors) == n_errors:
             break
         out = GENERATORS[name](text, rng=rng, vocab=vocab)
         if out and out[0] != text:
             text = out[0]
-            errors.append(out[1])
+            errors.append({"type": name, "desc": out[1]})
     return text, errors
 
 

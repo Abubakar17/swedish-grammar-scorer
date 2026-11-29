@@ -4,3 +4,4 @@ __pycache__/
 scores.jsonl
 outputs/
 .ipynb_checkpoints/
+data/built/
