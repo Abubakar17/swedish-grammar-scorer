@@ -140,7 +140,9 @@ def _strip_definite(w, vocab):
 
 # "till fest", "efter mat" are correct Swedish, so only prepositions where a bare
 # singular noun is almost always wrong ("över bro", "vid hav", "under natt")
-DEFINITE_PREPS = {"i", "över", "under", "vid", "genom", "bakom", "framför", "mot"}
+# "i" was removed: "svara i telefon", "gå i skola" are correct, and generating
+# "i hus" taught the model to flag them (a false alarm found in error analysis).
+DEFINITE_PREPS = {"över", "under", "vid", "genom", "bakom", "framför", "mot"}
 
 
 def definiteness(text, rng=random, vocab=None):
@@ -162,11 +164,26 @@ def definiteness(text, rng=random, vocab=None):
         base = _strip_definite(word, vocab)
         if base:
             cands.append((j, base + punct, word, base))
+    # sentence-start subject noun: "Bilen stod parkerad" -> "Bil stod parkerad"
+    if vocab and len(toks) > 2 and toks[0][:1].isupper() and toks[0].isalpha() \
+            and _is_plain_word(toks[1]) and toks[1] not in FUNCTION:
+        word = toks[0].lower()
+        base = _strip_definite(word, vocab) if word in vocab else None
+        if base:
+            cands.append((0, base.capitalize(), toks[0], base.capitalize()))
     if not cands:
         return None
     j, new_tok, old, base = rng.choice(cands)
     toks[j] = new_tok
     return " ".join(toks), f"wrong definite/indefinite form ('{old}' -> '{base}')"
+
+
+QUESTION_WORDS = {"vem", "vad", "var", "hur", "när", "varför", "vilken", "vilket", "vilka"}
+# present-tense-looking words that are not verbs (or whose change isn't an error)
+NOT_PRESENT = {"där", "här", "efter", "under", "över", "sedan", "eller", "kanske",
+               "aldrig", "bara", "nästan", "inför", "andra", "mer", "fler", "ner"}
+IMPERATIVE_NEXT = {"mig", "dig", "oss", "honom", "henne", "dem", "inte", "hit", "hem",
+                   "upp", "ut", "in", "på", "till", "den", "det"}
 
 
 def verb_form(text, rng=random, vocab=None):
@@ -181,6 +198,8 @@ def verb_form(text, rng=random, vocab=None):
                 w, p = split_punct(toks[j])
                 if w.lower() in SUBJ or w.lower() in SENT_ADVERBS:
                     continue
+                if w.endswith("rna"):               # plural nouns: "klimatförändringarna"
+                    break
                 if _is_plain_word(w) and w.endswith("a") and len(w) > 3 and tl != "att" \
                         or (tl == "att" and j == i + 1 and _is_plain_word(w)
                             and w.endswith("a") and len(w) > 3):
@@ -200,6 +219,26 @@ def verb_form(text, rng=random, vocab=None):
                         break
                     cands.append((j, new + p, w, new))
                 break
+    for i in range(1, len(toks)):
+        w, p = split_punct(toks[i])
+        prev = toks[i - 1].lower()
+        if not _is_plain_word(w) or len(w) < 4 or w in NOT_VERB or w in SENT_ADVERBS:
+            continue
+        after_subject = prev in SUBJ or (i == 1 and prev in QUESTION_WORDS) \
+            or prev in SENT_ADVERBS
+        if after_subject and w.endswith("er") and w not in NOT_PRESENT:
+            cands.append((i, w[:-2] + "ar" + p, w, w[:-2] + "ar"))   # äger -> ägar
+        if after_subject and w.endswith("ar") and w not in NOT_PRESENT:
+            cands.append((i, w[:-1] + p, w, w[:-1]))                 # påverkar -> påverka
+        if prev in ("är", "var", "blir", "blev") and w.endswith("et") and len(w) > 5:
+            cands.append((i, w[:-2] + "it" + p, w, w[:-2] + "it"))   # tillåtet -> tillåtit
+    # imperative: "Ring mig" -> "Ringa mig" (verb first, then an object/particle)
+    first = toks[0]
+    if len(toks) > 1 and first.isalpha() and first[0].isupper() and len(first) >= 3 \
+            and first.lower() not in SUBJ | QUESTION_WORDS | NOT_VERB \
+            and not first.lower().endswith("a") \
+            and split_punct(toks[1])[0].lower() in IMPERATIVE_NEXT:
+        cands.append((0, first + "a", first, first + "a"))
     if not cands:
         return None
     j, new_tok, old, new = rng.choice(cands)
@@ -239,7 +278,8 @@ def negation_placement(text, rng=random, vocab=None):
 
 OBJ_TO_SUBJ = {"dem": "de", "honom": "han", "henne": "hon", "mig": "jag", "oss": "vi",
                "dig": "du"}
-SUBJ_TO_OBJ = {"de": "dem"}   # "Dem bodde..." is common; "Mig har..." is not realistic
+# Error analysis on their test set found "Oss två borde prata", so all of these are real.
+SUBJ_TO_OBJ = {"de": "dem", "vi": "oss", "jag": "mig", "han": "honom", "hon": "henne"}
 REFLEXIVE = {"sin": "", "sitt": "", "sina": ""}
 POSSESSIVE_OF = {"han": "hans", "hon": "hennes", "de": "deras"}
 
@@ -273,16 +313,32 @@ def pronoun_form(text, rng=random, vocab=None):
 PREP_SWAPS = {"i": "på", "på": "i", "om": "på"}
 
 
+# Fixed verb/adjective + preposition pairs and a typical learner substitute.
+COLLOCATIONS = {"tänka": ("på", "om"), "tänker": ("på", "om"), "tänkte": ("på", "om"),
+                "vänta": ("på", "för"), "väntar": ("på", "för"), "väntade": ("på", "för"),
+                "drömmer": ("om", "på"), "drömde": ("om", "på"), "intresserad": ("av", "i"),
+                "intresserade": ("av", "i"), "stolt": ("över", "på"), "rädd": ("för", "av"),
+                "beroende": ("av", "på"), "berättade": ("om", "på"), "handlar": ("om", "på"),
+                "består": ("av", "på"), "bor": ("i", "på"), "bodde": ("i", "på")}
+
+
 def preposition_swap(text, rng=random, vocab=None):
-    """bor i Sverige -> bor på Sverige ; vänta på -> vänta för"""
+    """bor i Sverige -> bor på Sverige ; tänker på dig -> tänker om dig"""
     toks = text.split()
-    idx = [i for i, t in enumerate(toks[1:-1], 1) if t in PREP_SWAPS]
-    if not idx:
+    cands = [(i, PREP_SWAPS[t]) for i, t in enumerate(toks[1:-1], 1) if t in PREP_SWAPS]
+    for i in range(len(toks) - 1):
+        key = toks[i].lower()
+        # allow one adverb in between: "tänker ofta på"
+        for j in (i + 1, i + 2):
+            if key in COLLOCATIONS and j < len(toks) and toks[j] == COLLOCATIONS[key][0] \
+                    and (j == i + 1 or toks[i + 1].lower() in SENT_ADVERBS):
+                cands += [(j, COLLOCATIONS[key][1])] * 3     # prefer these: more realistic
+    if not cands:
         return None
-    i = rng.choice(idx)
+    i, new = rng.choice(cands)
     old = toks[i]
-    toks[i] = PREP_SWAPS[old]
-    return " ".join(toks), f"wrong preposition ('{old}' -> '{toks[i]}')"
+    toks[i] = new
+    return " ".join(toks), f"wrong preposition ('{old}' -> '{new}')"
 
 
 def compound_split(text, rng=random, vocab=None):
