@@ -32,7 +32,7 @@ def main():
 
     tok = AutoTokenizer.from_pretrained(model_id)
     model = AutoModelForSequenceClassification.from_pretrained(
-        model_id, torch_dtype=torch.float16 if cuda else torch.float32).to(device).eval()
+        model_id, dtype=torch.float16 if cuda else torch.float32).to(device).eval()
 
     with open(args.input, encoding="utf-8") as f:
         rows = [json.loads(line) for line in f]
