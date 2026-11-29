@@ -72,14 +72,16 @@ BOILERPLATE = ("cookie", "cookies", "klicka", "prenumerera", "logga in", "©", "
                "läs mer", "kundvagn", "nyhetsbrev", "integritetspolicy", "frakt")
 
 
-def hf_texts(source, n_texts, rng, seed, per_article=3):
+def hf_texts(source, n_texts, rng, seed, per_article=10):
     """Stream a Hugging Face corpus and yield short clean chunks (no full download)."""
     from datasets import load_dataset
     name, config = HF_SOURCES[source]
     ds = load_dataset(name, config, split="train", streaming=True)
     # small buffer: a big one has to download thousands of documents before the first
     ds = ds.shuffle(seed=seed, buffer_size=1_000)
+    from tqdm.auto import tqdm
     seen, count = set(), 0
+    bar = tqdm(total=n_texts, desc="clean texts", unit="text")
     for article in ds:
         taken = 0
         for paragraph in article["text"].split("\n"):
@@ -89,6 +91,7 @@ def hf_texts(source, n_texts, rng, seed, per_article=3):
                 seen.add(chunk)
                 yield chunk
                 count += 1
+                bar.update(1)
                 taken += 1
                 if count >= n_texts:
                     return
