@@ -2,7 +2,7 @@
 
 A model that reads Swedish text and returns a score from 0 (poor) to 1 (well-written).
 
-Work in progress.
+Work in progress. **Start with `NOTES.md`**; Colab runbook: `notebooks/colab.ipynb`.
 
 - `corrupt.py`: Swedish error generators used to build synthetic training data.
 - `build_data.py`: clean Swedish web text (FineWeb-2) -> good/corrupted pairs -> `data/built/{train,dev}.jsonl`.
