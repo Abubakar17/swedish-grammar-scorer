@@ -1,5 +1,9 @@
 """Build the synthetic training set: clean Swedish text -> (good, corrupted) pairs.
 
+Default source: FineWeb-2 Swedish web text (ODC-By 1.0), which is close to the task's
+everyday texts (emails, news, recipes). Swedish Wikipedia is available with
+--source wikipedia, but it is mostly third-person and full of bot-written stubs.
+
 Usage (Colab):
     python build_data.py --n_texts 50000 --out data/built
     python build_data.py --source file --file my_clean.txt --n_texts 1000   # local test
@@ -59,17 +63,28 @@ def chunk_paragraph(paragraph, rng, max_sents=3):
     return chunks
 
 
-def wikipedia_texts(n_texts, rng, seed, per_article=3):
-    """Stream Swedish Wikipedia (CC BY-SA 4.0) and yield short clean chunks."""
+HF_SOURCES = {
+    "fineweb2": ("HuggingFaceFW/fineweb-2", "swe_Latn"),       # ODC-By 1.0
+    "wikipedia": ("wikimedia/wikipedia", "20231101.sv"),        # CC BY-SA 4.0
+}
+# web boilerplate that looks like a sentence but isn't prose
+BOILERPLATE = ("cookie", "cookies", "klicka", "prenumerera", "logga in", "©", "copyright",
+               "läs mer", "kundvagn", "nyhetsbrev", "integritetspolicy", "frakt")
+
+
+def hf_texts(source, n_texts, rng, seed, per_article=3):
+    """Stream a Hugging Face corpus and yield short clean chunks (no full download)."""
     from datasets import load_dataset
-    ds = load_dataset("wikimedia/wikipedia", "20231101.sv", split="train", streaming=True)
-    ds = ds.shuffle(seed=seed, buffer_size=10_000)
+    name, config = HF_SOURCES[source]
+    ds = load_dataset(name, config, split="train", streaming=True)
+    # small buffer: a big one has to download thousands of documents before the first
+    ds = ds.shuffle(seed=seed, buffer_size=1_000)
     seen, count = set(), 0
     for article in ds:
         taken = 0
         for paragraph in article["text"].split("\n"):
             for chunk in chunk_paragraph(paragraph, rng):
-                if chunk in seen:
+                if chunk in seen or any(b in chunk.lower() for b in BOILERPLATE):
                     continue
                 seen.add(chunk)
                 yield chunk
@@ -108,9 +123,9 @@ def make_pairs(clean_texts, rng, vocab):
     target_total = sum(TARGET_MIX.values())
     rows = []
     for i, text in enumerate(clean_texts):
-        group = f"wiki-{i}"
+        group = f"syn-{i}"
         rows.append({"text": text, "score": corrupt.score_for(0), "label": "good",
-                     "n_errors": 0, "errors": [], "group": group, "source": "wikipedia"})
+                     "n_errors": 0, "errors": [], "group": group, "source": "synthetic"})
 
         # Favour error types that are behind their target share.
         used_total = sum(used.values()) or 1
@@ -124,12 +139,14 @@ def make_pairs(clean_texts, rng, vocab):
                 weights[name] = target_share / (used_share + 0.01)
         n = rng.choices(list(N_ERRORS_PROBS), weights=list(N_ERRORS_PROBS.values()))[0]
         bad, errors = corrupt.corrupt(text, n, rng=rng, vocab=vocab, weights=weights)
+        if not errors:                  # only capped types fit: better a common error than none
+            bad, errors = corrupt.corrupt(text, n, rng=rng, vocab=vocab)
         if not errors:                  # nothing applied -> would duplicate the clean text
             continue
         used.update(e["type"] for e in errors)
         rows.append({"text": bad, "score": corrupt.score_for(len(errors)), "label": "poor",
                      "n_errors": len(errors), "errors": errors, "group": group,
-                     "source": "wikipedia"})
+                     "source": "synthetic"})
     return rows, used
 
 
@@ -147,7 +164,7 @@ def toy_rows(path):
 # ---------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--source", choices=["wikipedia", "file"], default="wikipedia")
+    ap.add_argument("--source", choices=["fineweb2", "wikipedia", "file"], default="fineweb2")
     ap.add_argument("--file", help="text file for --source file")
     ap.add_argument("--n_texts", type=int, default=50_000, help="number of clean texts")
     ap.add_argument("--toy", default="data/train.jsonl", help="their toy train set ('' to skip)")
@@ -157,13 +174,13 @@ def main():
     args = ap.parse_args()
 
     rng = random.Random(args.seed)
-    if args.source == "wikipedia":
-        clean = list(wikipedia_texts(args.n_texts, rng, args.seed))
+    if args.source in HF_SOURCES:
+        clean = list(hf_texts(args.source, args.n_texts, rng, args.seed))
     else:
         clean = file_texts(args.file, args.n_texts, rng)
     print(f"clean texts: {len(clean)}")
 
-    vocab = corrupt.build_vocab(clean, min_count=3)
+    vocab = corrupt.build_vocab(clean, min_count=2)
     print(f"vocabulary: {len(vocab)} words")
 
     rows, used = make_pairs(clean, rng, vocab)
