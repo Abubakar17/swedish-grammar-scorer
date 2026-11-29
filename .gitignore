@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+*.joblib
+scores.jsonl
+outputs/
+.ipynb_checkpoints/
