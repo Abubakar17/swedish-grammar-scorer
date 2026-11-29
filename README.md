@@ -13,3 +13,11 @@ Work in progress.
 pip install datasets
 python build_data.py --n_texts 30000 --toy path/to/their/data/train.jsonl --out data/built
 ```
+- `train.py`: fine-tunes a Swedish ModernBERT with a 1-unit head (MSE + pairwise ranking loss).
+- `predict.py`: submission entry point, `python predict.py --input test.jsonl --output scores.jsonl`.
+
+## Train
+
+```bash
+python train.py --model AI-Sweden-Models/ModernBERT-base --out outputs/base
+```

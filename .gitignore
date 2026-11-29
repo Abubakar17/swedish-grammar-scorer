@@ -5,3 +5,4 @@ scores.jsonl
 outputs/
 .ipynb_checkpoints/
 data/built/
+model/
