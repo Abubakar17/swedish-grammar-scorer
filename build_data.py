@@ -153,6 +153,41 @@ def make_pairs(clean_texts, rng, vocab):
     return rows, used
 
 
+def dalaj_rows(classes):
+    """Real learner sentences from DaLAJ-GED train (CC BY 4.0, Språkbanken).
+
+    label 1 = incorrect (exactly one error), 0 = correct. Incorrect sentences are kept only
+    if their SweLL error class (first letter of meta.error_label) is in `classes`, e.g. "MSL"
+    = morphology, syntax, lexical; spelling (O) and punctuation (P) are left out by default.
+    Each incorrect sentence gets the same group id as its corrected version (rebuilt from
+    the stored correction + character span), so the ranking loss sees real minimal pairs.
+    """
+    from datasets import load_dataset
+    rows = []
+    for r in load_dataset("sbx/superlim-2", "dalaj-ged-superlim", split="train"):
+        text, meta = r["sentence"], r["meta"]
+        if r["label"] == 0:
+            rows.append({"text": text, "score": corrupt.score_for(0), "label": "good",
+                         "n_errors": 0, "errors": [], "group": _gid(text), "source": "dalaj"})
+            continue
+        tag = (meta.get("error_label") or "").strip()
+        if not tag or not set(c.strip()[0] for c in tag.split(",")) <= set(classes):
+            continue
+        span, fix = meta.get("error_span") or {}, (meta.get("confusion_pair") or {}).get("correction")
+        if span.get("start") is not None and fix is not None:
+            corrected = text[:span["start"]] + fix + text[span["stop"]:]
+        else:
+            corrected = text                       # no pair available: its own group
+        rows.append({"text": text, "score": corrupt.score_for(1), "label": "poor", "n_errors": 1,
+                     "errors": [{"type": f"dalaj-{tag}", "desc": f"{meta.get('confusion_pair')}"}],
+                     "group": _gid(corrected), "source": "dalaj"})
+    return rows
+
+
+def _gid(text):
+    return "dalaj-" + hashlib.md5(" ".join(text.split()).encode()).hexdigest()[:12]
+
+
 def toy_rows(path):
     """Their 478 hand-made examples, kept with their own scores."""
     rows = []
@@ -171,6 +206,7 @@ def main():
     ap.add_argument("--file", help="text file for --source file")
     ap.add_argument("--n_texts", type=int, default=50_000, help="number of clean texts")
     ap.add_argument("--toy", default="data/train.jsonl", help="their toy train set ('' to skip)")
+    ap.add_argument("--dalaj", default="", help='add DaLAJ train errors of these classes, e.g. "MSL"')
     ap.add_argument("--dev_fraction", type=float, default=0.02)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--out", default="data/built")
@@ -189,6 +225,13 @@ def main():
     rows, used = make_pairs(clean, rng, vocab)
     if args.toy and Path(args.toy).exists():
         rows += toy_rows(args.toy)
+    if args.dalaj:
+        d = dalaj_rows(args.dalaj)
+        pairs = len({r["group"] for r in d if r["label"] == "poor"}
+                    & {r["group"] for r in d if r["label"] == "good"})
+        print(f"DaLAJ ({args.dalaj}): {sum(r['label'] == 'good' for r in d)} correct, "
+              f"{sum(r['label'] == 'poor' for r in d)} incorrect, {pairs} groups with a real pair")
+        rows += d
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -196,7 +239,8 @@ def main():
     split_counts = collections.Counter()
     for i, r in enumerate(rows):
         # toy rows always go to train: their test set is our dev-toy
-        split = "train" if r["source"] == "toy" else split_of(r["group"], args.dev_fraction)
+        # toy and DaLAJ-train rows always go to train (their own dev/test sets stay separate)
+        split = "train" if r["source"] in ("toy", "dalaj") else split_of(r["group"], args.dev_fraction)
         files[split].write(json.dumps({"id": i, **r}, ensure_ascii=False) + "\n")
         split_counts[split, r["label"]] += 1
     for f in files.values():
@@ -205,7 +249,7 @@ def main():
     # ---- stats: put these in the paper's data section
     print("\nrows per split/label:", dict(split_counts))
     print("errors per text:", collections.Counter(r["n_errors"] for r in rows
-                                                  if r["source"] != "toy"))
+                                                  if r["source"] == "synthetic"))
     total = sum(used.values())
     print("\nerror type      used   share  target")
     tgt_total = sum(TARGET_MIX.values())
