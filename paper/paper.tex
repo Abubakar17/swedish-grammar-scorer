@@ -48,7 +48,7 @@ fine-tuned encoder sees both sides of an error in one fast forward pass.
 must outscore its corrupted copy $p$ by $m=0.2$:
 $\mathcal{L} = \mathrm{MSE}(\hat s, s) + 0.5\cdot\operatorname{mean}_{(g,p)}\max(0,\, m - (\hat s_g - \hat s_p))$.
 Spearman and ROC-AUC depend only on the order of scores, which this term trains directly.
-Batches hold whole groups so every batch contains pairs.
+Batches hold whole groups.
 
 \textbf{Setup.} AdamW, lr $5\cdot10^{-5}$, 6\% warm-up, linear decay, batch 32, 2 epochs, fp16,
 seed 42. I used base rather
@@ -92,8 +92,7 @@ Wikipedia was rejected: third-person bot stubs let only 370 of 2,000 texts be co
 
 \section{Experiments}\label{sec:exp}
 
-\textbf{Evaluation.} Metrics are the graded ones, Spearman and ROC-AUC, plus ROC-AUC per error
-class on DaLAJ-GED. Test sets: the assignment's 120-text toy test via its own \code{evaluate.py};
+\textbf{Evaluation.} Spearman and ROC-AUC (as graded), plus ROC-AUC per DaLAJ-GED error class. Test sets: the assignment's 120-text toy test via its own \code{evaluate.py};
 DaLAJ-GED dev (4,702 real learner sentences) for decisions; DaLAJ-GED test once at the end.
 Training keeps the checkpoint with the best mean Spearman on a 2\% synthetic dev split and the
 toy test. One change per run, fixed settings and seed:
@@ -109,18 +108,18 @@ E1 & Fine-tuned base, web text, 11 generators & 0.683 & 0.865 \\
 E2 & Generators v2: imperatives, tense classes, collocations, pronoun case & 0.772 & 0.917 \\
 E4 & Generators v3: possessives, comparatives, supines, \sv{mer/fler} & 0.791 & 0.953 \\
 E5 & + DaLAJ-GED train (real learner errors) & \textbf{0.807} & \textbf{0.967} \\
-Ablation & E5 without the ranking loss & \tbd{} & \tbd{} \\
+Ablation & E5 without the ranking loss (MSE only) & 0.793 & 0.963 \\
 \bottomrule
 \end{tabularx}
 \end{center}
 
-Error analysis after each run (worst-scored correct and best-scored incorrect texts) exposed the
-missing error types (\sv{Ringa mig}, \sv{Vem ägar}, \sv{min nycklar}). \textbf{What didn't work:}
+Error analysis after each run (worst-scored correct, best-scored incorrect texts) exposed missing error types (\sv{Ringa mig}, \sv{Vem ägar}, \sv{min nycklar}). \textbf{What didn't work:}
 generators caused false alarms (\sv{i hus} errors made the correct \sv{svara i telefon} suspect);
 dropping \sv{Mig/Oss} errors as unrealistic was wrong (test: \sv{Oss två borde prata}); the model
 learned the generators (E1: synthetic dev 0.85 vs toy 0.68), a gap real data closed most; and
 ModernBERT-large ran out of memory on the 16\,GB T4 (with gradient checkpointing, over an hour
-per run; not completed).
+per run; not completed). The ranking loss had no measurable effect (DaLAJ dev 0.876 with and
+without): the labels already separate each pair by $\sim$0.55, more than its 0.2 margin.
 
 Since v2--v3 were designed from toy-test mistakes, toy numbers are optimistic, so I then froze
 the generators and decided on DaLAJ dev (train overlaps dev/test in 0.2\%/0.5\% of sentences).
@@ -145,8 +144,7 @@ Real learner data raised DaLAJ dev ROC-AUC from 0.621 (E4) to 0.876; by class: m
 syntax 0.89, word choice 0.86, and even untrained spelling 0.85 and punctuation 0.80, plausibly
 because DaLAJ's correct sentences stop the model flagging learner style (untested). DaLAJ dev is
 in-distribution, so the toy test ($+0.016$, within noise) is the stricter check.
-\textbf{Speed:} 726--742 texts/min on the toy test (Tesla T4, Colab, loading included;
-baseline 570); loading the 600\,MB model takes most of the $\sim$10\,s.
+\textbf{Speed:} 726--742 texts/min (Tesla T4, Colab, model loading included, which is most of the $\sim$10\,s; baseline 570).
 
 \section{Limitations}
 
@@ -157,15 +155,14 @@ baseline 570); loading the 600\,MB model takes most of the $\sim$10\,s.
 Kind & Example (correction) & Score & Likely cause \\
 \midrule
 Missed & \sv{Barnen var trött efter utflykten.} (\sv{trötta}) & 0.93 & Predicative rule covers only \sv{den/han/hon} \\
-Missed & \sv{\ldots det kommer lösa sig själv\ldots} (\sv{av sig själv}) & 0.81 & Idioms can't be made by rules \\
+Missed & \sv{\ldots lösa sig själv\ldots} (\sv{av sig själv}) & 0.81 & Idioms can't be made by rules \\
 Missed & \sv{Ringa mig när du är framme.} (\sv{Ring}) & 0.95 & Imperatives rare in web text \\
-False alarm & \sv{Servern startades om under natten\ldots} & 0.38 & Particle \sv{om}, swapped by a generator elsewhere \\
+False alarm & \sv{Servern startades om under natten\ldots} & 0.38 & Particle \sv{om}, which a generator swaps \\
 \bottomrule
 \end{tabularx}
 \end{center}
 
-Also: spelling and punctuation are untrained; every error type gets the same penalty; some
-``correct'' web texts are verbless headlines; inputs over 256 tokens are truncated.
+Also: spelling and punctuation are untrained; all error types get one penalty; inputs over 256 tokens are truncated.
 
 \small
 \begin{thebibliography}{9}\setlength{\itemsep}{0pt}

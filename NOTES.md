@@ -83,7 +83,9 @@ out-of-distribution check and moved much less (within noise, but in the right di
    If large beats base by more than ~0.03, consider distilling large into base for speed.
 3. **DaLAJ evaluation** (run on base_v3 first, before E3). Run `python eval_dalaj.py --inspect` first to see the columns, then
    `python eval_dalaj.py --model <best>`. Gives overall + per-category ROC-AUC on real learner text.
-4. **Ablation for the paper:** best config with `--rank_weight 0` (no ranking loss).
+4. ~~Ablation~~ done: MSE-only gives toy 0.793 / 0.963 and DaLAJ dev 0.876 (identical). The ranking loss has no
+   measurable effect: the labels (0.95 vs <=0.40) already separate pairs by ~0.55, more than its 0.2 margin.
+   Shipped model stays base_v5. Original note: **Ablation for the paper:** best config with `--rank_weight 0` (no ranking loss).
    Is the ranking loss actually helping?
 5. **Seeds:** rerun the final config with `--seed 1` and `--seed 2`; report mean ± std.
 6. **Speed (Phase 3):** time model loading vs scoring; try `--epochs 1` (dev-toy peaked
