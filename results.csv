@@ -3,3 +3,4 @@ B0,ModernBERT-large frozen + SVR (their baseline),toy 478,-,0.529,0.784,12.6,570
 E1,ModernBERT-base fine-tuned (mean pooling),fineweb2 30k pairs + toy x5,MSE + 0.5 rank,0.683,0.865,10.0,722,Colab T4,first fine-tune; 2 epochs lr 5e-5
 E2,ModernBERT-base fine-tuned (mean pooling),fineweb2 30k pairs v2 generators + toy x5,MSE + 0.5 rank,0.772,0.917,10.7,675,Colab T4,generators refined after error analysis on dev-toy (optimistic); synthetic dev 0.860/0.987; dev-toy peaked 0.780/0.935 at step 1500
 E4,ModernBERT-base fine-tuned (mean pooling),fineweb2 30k pairs v3 generators + toy x5,MSE + 0.5 rank,0.791,0.953,9.7,742,Colab T4,v3 adds possessive/predicative/comparative/supine/mer-fler; agreement share 5.6%->12%; passes gate B2 (>=0.75 / >=0.95)
+E4-dalaj,E4 model evaluated on DaLAJ-GED test (independent),-,-,-,0.652,,,Colab T4,"AUC by class: M 0.720, O 0.654, S 0.642, L 0.598, P 0.522"

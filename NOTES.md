@@ -28,6 +28,15 @@ https://claude.ai/artifact/QAFd9kWZq233aRDL4G8zGV
 
 Full details in `results.csv`.
 
+## Independent test: DaLAJ-GED (real learner Swedish)
+
+E4 on DaLAJ **test** (looked at once, as a baseline; from now on decide on DaLAJ **dev**):
+overall ROC-AUC **0.652**. By SweLL error class: morphology 0.720, orthography 0.654,
+syntax 0.642, lexical 0.598, punctuation 0.522. Morphology (what most generators target) is
+best; punctuation (never generated) is chance. Syntax is weak because our syntax generators
+mostly fire after pronouns. The 0.95 -> 0.65 drop is the synthetic-vs-real gap.
+NB: in DaLAJ, label 1 = INCORRECT.
+
 ## What we learned (the story for the paper and the interview)
 
 1. **Frozen embeddings + mean pooling can't see small errors.** "bro" vs "bron" changes
@@ -55,7 +64,11 @@ Full details in `results.csv`.
 1. ~~E4~~ done: 0.791 / 0.953. **Generators are now frozen** for dev-toy-driven changes:
    further fixes would just fit those 120 sentences. Any new generator work is guided by
    DaLAJ's *dev* split, keeping DaLAJ *test* untouched for the final number.
-2. **E3: large on built_v3** (~32 min). Answers "does model size help?"
+2. **E5: add DaLAJ train errors (M, S, L classes)** to v3 data:
+   `build_data.py --dalaj MSL --out data/built_v5`, then train base. Real learner errors
+   should cover syntax/lexical/idioms that rules can't. Judge on DaLAJ dev + toy.
+   Ablation later: `--dalaj MSLOP` (with spelling + punctuation).
+3. **E3: large on the best data** (~32 min). Answers "does model size help?"
    If large beats base by more than ~0.03, consider distilling large into base for speed.
 3. **DaLAJ evaluation** (run on base_v3 first, before E3). Run `python eval_dalaj.py --inspect` first to see the columns, then
    `python eval_dalaj.py --model <best>`. Gives overall + per-category ROC-AUC on real learner text.
