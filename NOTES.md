@@ -11,7 +11,7 @@ Last updated: 1 Dec 2026, 00:15. Read this first when you come back.
 | 2. Fine-tuning | In progress. Best so far: **E5 = 0.807 / 0.967**, DaLAJ dev 0.876 (base, v3 + DaLAJ train). Gate B2 passed |
 | 3. Speed | Not started |
 | 4. Evaluation | Started: error analysis twice. DaLAJ script written, not run yet |
-| 5. Packaging | **Submittable.** base_v5 published: model `Abubakar17/swedish-grammar-scorer`, data `Abubakar17/swedish-grammar-scorer-data`. Graders' evaluate.py with the Hub model: 0.807 / 0.967, 726/min. Paper drafted: `paper/paper.tex` + PDF (TBDs: ablation, seeds, DaLAJ test) |
+| 5. Packaging | **Submittable.** base_v5 published: model `Abubakar17/swedish-grammar-scorer`, data `Abubakar17/swedish-grammar-scorer-data`. Graders' evaluate.py with the Hub model: 0.807 / 0.967, 726/min. Paper final: `paper/paper.tex` + PDF (seed runs not reported) |
 
 Plan doc (phases, gates, paper outline):
 https://claude.ai/artifact/QAFd9kWZq233aRDL4G8zGV
