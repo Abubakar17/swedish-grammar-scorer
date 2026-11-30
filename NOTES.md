@@ -1,6 +1,6 @@
 # Progress notes
 
-Last updated: 29 Nov 2026, 19:00. Read this first when you come back.
+Last updated: 30 Nov 2026, 15:00. Read this first when you come back.
 
 ## Where we are
 
@@ -8,7 +8,7 @@ Last updated: 29 Nov 2026, 19:00. Read this first when you come back.
 |---|---|
 | 0. Setup + baseline | Done. Baseline reproduced: 0.529 / 0.784 |
 | 1. Training data | Done for now: generators v3, FineWeb-2 builder. LLM-made errors not started |
-| 2. Fine-tuning | In progress. Best so far: **E2 = 0.772 / 0.917** (ModernBERT-base) |
+| 2. Fine-tuning | In progress. Best so far: **E4 = 0.791 / 0.953** (ModernBERT-base, v3 data). Gate B2 passed |
 | 3. Speed | Not started |
 | 4. Evaluation | Started: error analysis twice. DaLAJ script written, not run yet |
 | 5. Packaging | Partly: repo, predict.py, results.csv. Not yet: HF upload, pinned versions, paper |
@@ -22,9 +22,9 @@ https://claude.ai/artifact/QAFd9kWZq233aRDL4G8zGV
 |---|---|---|---|
 | B0 | their baseline (frozen large + SVR) | 0.529 | 0.784 |
 | E1 | fine-tune base + synthetic data (v1 generators) | 0.683 | 0.865 |
-| E2 | v2 generators (error types found by error analysis) | **0.772** | **0.917** |
+| E2 | v2 generators (error types found by error analysis) | 0.772 | 0.917 |
 | E3 | ModernBERT-large, v2 data | not run yet (~32 min on T4) | |
-| E4 | base, v3 generators | not run yet (~20 min incl. build) | |
+| E4 | v3 generators (possessive, comparative, supine, mer/fler, predicative) | **0.791** | **0.953** |
 
 Full details in `results.csv`.
 
@@ -52,11 +52,12 @@ Full details in `results.csv`.
 
 ## Next steps, in order (commands are in notebooks/colab.ipynb)
 
-1. **E4: base on v3 data** (~20 min). Same settings as E2, only the generators changed.
-   Expect small gains on the possessive/comparative/supine errors from the last analysis.
-2. **E3: large on the best data** (~32 min). Answers "does model size help?"
+1. ~~E4~~ done: 0.791 / 0.953. **Generators are now frozen** for dev-toy-driven changes:
+   further fixes would just fit those 120 sentences. Any new generator work is guided by
+   DaLAJ's *dev* split, keeping DaLAJ *test* untouched for the final number.
+2. **E3: large on built_v3** (~32 min). Answers "does model size help?"
    If large beats base by more than ~0.03, consider distilling large into base for speed.
-3. **DaLAJ evaluation.** Run `python eval_dalaj.py --inspect` first to see the columns, then
+3. **DaLAJ evaluation** (run on base_v3 first, before E3). Run `python eval_dalaj.py --inspect` first to see the columns, then
    `python eval_dalaj.py --model <best>`. Gives overall + per-category ROC-AUC on real learner text.
 4. **Ablation for the paper:** best config with `--rank_weight 0` (no ranking loss).
    Is the ranking loss actually helping?
@@ -70,6 +71,9 @@ Full details in `results.csv`.
 
 ## Open problems (go in the limitations section)
 
+- Still missed after E4: "måste att jobba" (modal + att), "Gör ont" (missing subject with
+  'gör'), "intresserad av och kan" (dangling preposition). "Ringa mig" came back as missed:
+  imperatives are rare in web text, so that generator fires rarely.
 - Still missed: idioms ("lösa sig själv" -> "av sig själv"), missing reflexive ("bestämde att").
 - "tänker ofta om dig" still missed even with the collocation rule; "tänka om" is also a
   real phrase ("reconsider"), which may confuse the model.
