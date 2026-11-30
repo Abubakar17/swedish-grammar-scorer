@@ -4,3 +4,5 @@ E1,ModernBERT-base fine-tuned (mean pooling),fineweb2 30k pairs + toy x5,MSE + 0
 E2,ModernBERT-base fine-tuned (mean pooling),fineweb2 30k pairs v2 generators + toy x5,MSE + 0.5 rank,0.772,0.917,10.7,675,Colab T4,generators refined after error analysis on dev-toy (optimistic); synthetic dev 0.860/0.987; dev-toy peaked 0.780/0.935 at step 1500
 E4,ModernBERT-base fine-tuned (mean pooling),fineweb2 30k pairs v3 generators + toy x5,MSE + 0.5 rank,0.791,0.953,9.7,742,Colab T4,v3 adds possessive/predicative/comparative/supine/mer-fler; agreement share 5.6%->12%; passes gate B2 (>=0.75 / >=0.95)
 E4-dalaj,E4 model evaluated on DaLAJ-GED test (independent),-,-,-,0.652,,,Colab T4,"AUC by class: M 0.720, O 0.654, S 0.642, L 0.598, P 0.522"
+E4-dalaj-dev,E4 model on DaLAJ-GED dev,-,-,-,0.621,,,Colab T4,"by class: M 0.671, S 0.601, L 0.586, O 0.632, P 0.547"
+E5,ModernBERT-base fine-tuned (mean pooling),v3 synthetic + toy x5 + DaLAJ train (M/S/L errors + correct),MSE + 0.5 rank,0.807,0.967,9.7,742,Colab T4,"DaLAJ dev AUC 0.876 (M 0.919, S 0.889, L 0.855, O 0.848, P 0.795); train/dev overlap 0.2%, train/test 0.5%"

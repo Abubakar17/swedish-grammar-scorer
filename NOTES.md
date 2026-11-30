@@ -1,6 +1,6 @@
 # Progress notes
 
-Last updated: 30 Nov 2026, 15:00. Read this first when you come back.
+Last updated: 30 Nov 2026, 15:40. Read this first when you come back.
 
 ## Where we are
 
@@ -8,7 +8,7 @@ Last updated: 30 Nov 2026, 15:00. Read this first when you come back.
 |---|---|
 | 0. Setup + baseline | Done. Baseline reproduced: 0.529 / 0.784 |
 | 1. Training data | Done for now: generators v3, FineWeb-2 builder. LLM-made errors not started |
-| 2. Fine-tuning | In progress. Best so far: **E4 = 0.791 / 0.953** (ModernBERT-base, v3 data). Gate B2 passed |
+| 2. Fine-tuning | In progress. Best so far: **E5 = 0.807 / 0.967**, DaLAJ dev 0.876 (base, v3 + DaLAJ train). Gate B2 passed |
 | 3. Speed | Not started |
 | 4. Evaluation | Started: error analysis twice. DaLAJ script written, not run yet |
 | 5. Packaging | Partly: repo, predict.py, results.csv. Not yet: HF upload, pinned versions, paper |
@@ -24,7 +24,8 @@ https://claude.ai/artifact/QAFd9kWZq233aRDL4G8zGV
 | E1 | fine-tune base + synthetic data (v1 generators) | 0.683 | 0.865 |
 | E2 | v2 generators (error types found by error analysis) | 0.772 | 0.917 |
 | E3 | ModernBERT-large, v2 data | not run yet (~32 min on T4) | |
-| E4 | v3 generators (possessive, comparative, supine, mer/fler, predicative) | **0.791** | **0.953** |
+| E4 | v3 generators (possessive, comparative, supine, mer/fler, predicative) | 0.791 | 0.953 |
+| E5 | + DaLAJ-GED train (real learner errors, M/S/L classes) | **0.807** | **0.967** |
 
 Full details in `results.csv`.
 
@@ -36,6 +37,14 @@ syntax 0.642, lexical 0.598, punctuation 0.522. Morphology (what most generators
 best; punctuation (never generated) is chance. Syntax is weak because our syntax generators
 mostly fire after pronouns. The 0.95 -> 0.65 drop is the synthetic-vs-real gap.
 NB: in DaLAJ, label 1 = INCORRECT.
+
+DaLAJ **dev**, fair comparison: E4 0.621 -> **E5 0.876** (+0.255). Every class improved, even
+spelling (0.63 -> 0.85) and punctuation (0.55 -> 0.80), which we did NOT train on. Leakage check:
+only 0.2% of dev and 0.5% of test sentences (after correction) also occur in train, so the gain
+is real. Likely reason for the O/P gains: DaLAJ's *correct* sentences teach the model what correct
+learner-style Swedish looks like, so it stops flagging that register (fewer false alarms).
+Caveat: DaLAJ dev is in-distribution for DaLAJ train; the toy test (+0.016 / +0.014) is the
+out-of-distribution check and moved much less (within noise, but in the right direction).
 
 ## What we learned (the story for the paper and the interview)
 
@@ -64,7 +73,7 @@ NB: in DaLAJ, label 1 = INCORRECT.
 1. ~~E4~~ done: 0.791 / 0.953. **Generators are now frozen** for dev-toy-driven changes:
    further fixes would just fit those 120 sentences. Any new generator work is guided by
    DaLAJ's *dev* split, keeping DaLAJ *test* untouched for the final number.
-2. **E5: add DaLAJ train errors (M, S, L classes)** to v3 data:
+2. ~~E5~~ done, see above. Original note: **add DaLAJ train errors (M, S, L classes)** to v3 data:
    `build_data.py --dalaj MSL --out data/built_v5`, then train base. Real learner errors
    should cover syntax/lexical/idioms that rules can't. Judge on DaLAJ dev + toy.
    Ablation later: `--dalaj MSLOP` (with spelling + punctuation).
@@ -84,6 +93,7 @@ NB: in DaLAJ, label 1 = INCORRECT.
 
 ## Open problems (go in the limitations section)
 
+- Still missed after E5: plural predicative agreement ("Barnen var trött", "Fönstren är smutsig").
 - Still missed after E4: "måste att jobba" (modal + att), "Gör ont" (missing subject with
   'gör'), "intresserad av och kan" (dangling preposition). "Ringa mig" came back as missed:
   imperatives are rare in web text, so that generator fires rarely.
