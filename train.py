@@ -14,6 +14,7 @@ Usage (Colab, T4):
 import argparse
 import json
 import math
+import os
 import random
 import time
 from collections import defaultdict
@@ -133,7 +134,12 @@ def main():
     ap.add_argument("--eval_every", type=int, default=500)
     ap.add_argument("--max_steps", type=int, default=0, help="stop early (smoke tests)")
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--grad_ckpt", action="store_true",
+                    help="gradient checkpointing: ~3x less activation memory, ~30%% slower "
+                         "(needed for ModernBERT-large on a 16 GB T4)")
     args = ap.parse_args()
+    # reduce fragmentation-related out-of-memory errors on small GPUs
+    os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 
     set_seed(args.seed)                      # python, numpy, torch
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -155,6 +161,9 @@ def main():
     if "modernbert" in args.model.lower() or Path(args.model).exists():
         model_kwargs["classifier_pooling"] = args.pooling
     model = AutoModelForSequenceClassification.from_pretrained(args.model, **model_kwargs)
+    if args.grad_ckpt:
+        # recompute activations during the backward pass instead of storing them all
+        model.gradient_checkpointing_enable()
     model.to(device).train()
 
     batches = GroupBatches(train, args.batch_size, args.seed)

@@ -77,7 +77,9 @@ out-of-distribution check and moved much less (within noise, but in the right di
    `build_data.py --dalaj MSL --out data/built_v5`, then train base. Real learner errors
    should cover syntax/lexical/idioms that rules can't. Judge on DaLAJ dev + toy.
    Ablation later: `--dalaj MSLOP` (with spelling + punctuation).
-3. **E3: large on the best data** (~32 min). Answers "does model size help?"
+3. **E6: large on built_v5.** First attempt ran out of GPU memory on the T4 at step ~250 (long DaLAJ
+   sentences, batch 32). Needs `--grad_ckpt` (added 30 Nov), ~60-70 min. Optional: base is likely the
+   shipped model anyway, because loading time dominates the speed metric. Answers "does model size help?"
    If large beats base by more than ~0.03, consider distilling large into base for speed.
 3. **DaLAJ evaluation** (run on base_v3 first, before E3). Run `python eval_dalaj.py --inspect` first to see the columns, then
    `python eval_dalaj.py --model <best>`. Gives overall + per-category ROC-AUC on real learner text.
