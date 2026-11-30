@@ -122,12 +122,7 @@ per run; not completed). The ranking loss had no measurable effect (DaLAJ dev 0.
 without): the labels already separate each pair by $\sim$0.55, more than its 0.2 margin.
 
 Since v2--v3 were designed from toy-test mistakes, toy numbers are optimistic, so I then froze
-<<<<<<< HEAD
-the generators and decided on DaLAJ dev (train overlaps dev/test in 0.2\%/0.5\% of sentences).
-With 120 texts, Spearman varies by $\pm0.03$ between checkpoints of one run, so smaller differences are not meaningful.
-=======
 the generators and decided on DaLAJ dev (train/dev overlap: 0.2\%). With 120 texts, Spearman noise is $\pm0.03$.
->>>>>>> 0b4cf10 (Paper: note fp16 weights as the main remaining speed gain)
 
 \section{Results}
 
@@ -165,11 +160,7 @@ False alarm & \sv{Servern startades om under natten\ldots} & 0.38 & Particle \sv
 \end{tabularx}
 \end{center}
 
-<<<<<<< HEAD
-Also: spelling and punctuation are untrained; all error types get one penalty; inputs over 256 tokens are truncated.
-=======
 Also: spelling/punctuation untrained; one penalty for all error types; 256-token cutoff.
->>>>>>> 0b4cf10 (Paper: note fp16 weights as the main remaining speed gain)
 
 \small
 \begin{thebibliography}{9}\setlength{\itemsep}{0pt}
