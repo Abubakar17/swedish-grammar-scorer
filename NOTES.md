@@ -1,6 +1,6 @@
 # Progress notes
 
-Last updated: 30 Nov 2026, 15:40. Read this first when you come back.
+Last updated: 1 Dec 2026, 00:15. Read this first when you come back.
 
 ## Where we are
 
@@ -11,7 +11,7 @@ Last updated: 30 Nov 2026, 15:40. Read this first when you come back.
 | 2. Fine-tuning | In progress. Best so far: **E5 = 0.807 / 0.967**, DaLAJ dev 0.876 (base, v3 + DaLAJ train). Gate B2 passed |
 | 3. Speed | Not started |
 | 4. Evaluation | Started: error analysis twice. DaLAJ script written, not run yet |
-| 5. Packaging | Mostly ready: pinned requirements.txt, publish.py + cards, unit tests + CI, README. Not yet: actual HF upload (after E6 decides the model), paper |
+| 5. Packaging | **Submittable.** base_v5 published: model `Abubakar17/swedish-grammar-scorer`, data `Abubakar17/swedish-grammar-scorer-data`. Graders' evaluate.py with the Hub model: 0.807 / 0.967, 726/min. Left: paper |
 
 Plan doc (phases, gates, paper outline):
 https://claude.ai/artifact/QAFd9kWZq233aRDL4G8zGV
@@ -77,7 +77,7 @@ out-of-distribution check and moved much less (within noise, but in the right di
    `build_data.py --dalaj MSL --out data/built_v5`, then train base. Real learner errors
    should cover syntax/lexical/idioms that rules can't. Judge on DaLAJ dev + toy.
    Ablation later: `--dalaj MSLOP` (with spelling + punctuation).
-3. **E6: large on built_v5.** First attempt ran out of GPU memory on the T4 at step ~250 (long DaLAJ
+3. **E6: large on built_v5** (not run yet; the Drive folder `large_v5` is a leftover from the crash). First attempt ran out of GPU memory on the T4 at step ~250 (long DaLAJ
    sentences, batch 32). Needs `--grad_ckpt` (added 30 Nov), ~60-70 min. Optional: base is likely the
    shipped model anyway, because loading time dominates the speed metric. Answers "does model size help?"
    If large beats base by more than ~0.03, consider distilling large into base for speed.
