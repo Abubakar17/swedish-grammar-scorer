@@ -1,0 +1,12 @@
+# Exact versions used for all reported results (Colab, Python 3.12, CUDA 13.0, Tesla T4).
+# torch was installed as 2.14.1+cu130; plain 2.14.1 picks the right build for your machine.
+torch==2.14.1
+transformers==5.22.1
+tokenizers==0.23.3
+datasets==4.8.5
+huggingface_hub==1.33.0
+numpy==2.4.6
+scipy==1.16.3
+scikit-learn==1.6.1
+tqdm
+pytest

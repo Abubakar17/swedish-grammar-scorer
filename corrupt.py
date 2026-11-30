@@ -212,6 +212,7 @@ QUESTION_WORDS = {"vem", "vad", "var", "hur", "när", "varför", "vilken", "vilk
 # present-tense-looking words that are not verbs (or whose change isn't an error)
 NOT_PRESENT = {"där", "här", "efter", "under", "över", "sedan", "eller", "kanske",
                "aldrig", "bara", "nästan", "inför", "andra", "mer", "fler", "ner"}
+INDEF_SUBJ = {"någon", "ingen", "alla", "något", "inget", "båda", "många"}
 IMPERATIVE_NEXT = {"mig", "dig", "oss", "honom", "henne", "dem", "inte", "hit", "hem",
                    "upp", "ut", "in", "på", "till", "den", "det"}
 
@@ -226,8 +227,8 @@ def verb_form(text, rng=random, vocab=None):
             # find the infinitive within the next 2 words, skipping pronouns/adverbs
             for j in range(i + 1, min(i + 3, len(toks))):
                 w, p = split_punct(toks[j])
-                if w.lower() in SUBJ or w.lower() in SENT_ADVERBS:
-                    continue
+                if w.lower() in SUBJ or w.lower() in SENT_ADVERBS or w.lower() in INDEF_SUBJ:
+                    continue                        # "kan någon hjälpa", "ska vi inte gå"
                 if w.endswith("rna"):               # plural nouns: "klimatförändringarna"
                     break
                 if _is_plain_word(w) and w.endswith("a") and len(w) > 3 and tl != "att" \

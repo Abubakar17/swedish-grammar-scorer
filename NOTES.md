@@ -11,7 +11,7 @@ Last updated: 30 Nov 2026, 15:40. Read this first when you come back.
 | 2. Fine-tuning | In progress. Best so far: **E5 = 0.807 / 0.967**, DaLAJ dev 0.876 (base, v3 + DaLAJ train). Gate B2 passed |
 | 3. Speed | Not started |
 | 4. Evaluation | Started: error analysis twice. DaLAJ script written, not run yet |
-| 5. Packaging | Partly: repo, predict.py, results.csv. Not yet: HF upload, pinned versions, paper |
+| 5. Packaging | Mostly ready: pinned requirements.txt, publish.py + cards, unit tests + CI, README. Not yet: actual HF upload (after E6 decides the model), paper |
 
 Plan doc (phases, gates, paper outline):
 https://claude.ai/artifact/QAFd9kWZq233aRDL4G8zGV
@@ -88,8 +88,11 @@ out-of-distribution check and moved much less (within noise, but in the right di
    around step 1500 = 1 epoch); consider int8 on CPU.
 7. **Optional, data:** LLM-written learner errors for idioms and collocations rules can't
    make ("lösa sig själv", "bestämde att stanna").
-8. **Packaging:** pin versions from `versions.txt`, publish model + dataset to the HF Hub,
-   write the paper (outline in the plan doc).
+8. **Packaging:** versions pinned. After E6 picks the model: update `cards/MODEL_CARD.md` numbers,
+   run `publish.py` (notebook section 8), set `HUB_MODEL` in predict.py if the repo name differs,
+   test `predict.py` with no local `model/` folder, then write the paper (outline in the plan doc).
+   Bug found by unit tests (30 Nov): modal rule skipped 'någon' ("Kan någon hjälpa") - fixed;
+   affects data built after that date only.
 
 ## Open problems (go in the limitations section)
 
