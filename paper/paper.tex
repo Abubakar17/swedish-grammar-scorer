@@ -135,12 +135,12 @@ Test set (shipped model: E5, ModernBERT-base) & Spearman & ROC-AUC \\
 \midrule
 Toy test, 120 texts (graders' \code{evaluate.py}, model from the Hub) & 0.807 & 0.967 \\
 DaLAJ-GED dev, 4,702 real learner sentences & -- & 0.876 \\
-DaLAJ-GED test, 4,371 sentences (final, run once) & -- & \tbd{} \\
+DaLAJ-GED test, 4,371 sentences (final, run once) & -- & \textbf{0.898} \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-Real learner data raised DaLAJ dev ROC-AUC from 0.621 (E4) to 0.876; by class: morphology 0.92,
+On DaLAJ test (manually proofread, unlike dev) the model reaches 0.898 (E4: 0.652). On dev, real learner data raised ROC-AUC from 0.621 to 0.876; by class: morphology 0.92,
 syntax 0.89, word choice 0.86, and even untrained spelling 0.85 and punctuation 0.80, plausibly
 because DaLAJ's correct sentences stop the model flagging learner style (untested). DaLAJ dev is
 in-distribution, so the toy test ($+0.016$, within noise) is the stricter check.

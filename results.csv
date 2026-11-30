@@ -7,3 +7,4 @@ E4-dalaj,E4 model evaluated on DaLAJ-GED test (independent),-,-,-,0.652,,,Colab 
 E4-dalaj-dev,E4 model on DaLAJ-GED dev,-,-,-,0.621,,,Colab T4,"by class: M 0.671, S 0.601, L 0.586, O 0.632, P 0.547"
 E5,ModernBERT-base fine-tuned (mean pooling),v3 synthetic + toy x5 + DaLAJ train (M/S/L errors + correct),MSE + 0.5 rank,0.807,0.967,9.7,742,Colab T4,"DaLAJ dev AUC 0.876 (M 0.919, S 0.889, L 0.855, O 0.848, P 0.795); train/dev overlap 0.2%, train/test 0.5%"
 E5-norank,ModernBERT-base fine-tuned (mean pooling),same as E5,MSE only (rank_weight 0),0.793,0.963,10.7,676,Colab T4,"ablation: DaLAJ dev AUC 0.876 (identical to E5); ranking loss has no measurable effect"
+E5-dalaj-test,E5 (shipped) on DaLAJ-GED test - FINAL, run once,-,-,-,0.898,,,Colab T4,"by class: M 0.936, S 0.912, L 0.876, O 0.861, P 0.832; test split is manually proofread (train/dev are not)"

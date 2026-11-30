@@ -50,7 +50,8 @@ and word choice, and their corrections), and the assignment's 478 toy examples. 
 | Test set | Spearman | ROC-AUC |
 |---|---|---|
 | Assignment toy test (120 texts) | 0.807 | 0.967 |
-| DaLAJ-GED dev (4,702 sentences, real learner Swedish) | - | 0.876 |
+| DaLAJ-GED test (4,371 sentences, real learner Swedish, run once) | - | 0.898 |
+| DaLAJ-GED dev (4,702 sentences) | - | 0.876 |
 | Baseline (frozen ModernBERT-large + SVR) on the toy test | 0.528 | 0.783 |
 
 Speed: about 740 texts/min for 120 texts including model loading (Tesla T4); loading dominates.

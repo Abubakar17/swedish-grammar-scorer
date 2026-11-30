@@ -46,6 +46,9 @@ learner-style Swedish looks like, so it stops flagging that register (fewer fals
 Caveat: DaLAJ dev is in-distribution for DaLAJ train; the toy test (+0.016 / +0.014) is the
 out-of-distribution check and moved much less (within noise, but in the right direction).
 
+**Final DaLAJ-GED test (run once, shipped base_v5): ROC-AUC 0.898** (M 0.936, S 0.912, L 0.876, O 0.861,
+P 0.832). E4 on the same test: 0.652. Test is manually proofread (dev is not), which likely explains test > dev.
+
 ## What we learned (the story for the paper and the interview)
 
 1. **Frozen embeddings + mean pooling can't see small errors.** "bro" vs "bron" changes

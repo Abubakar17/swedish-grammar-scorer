@@ -12,7 +12,7 @@ A Swedish ModernBERT fine-tuned on synthetic learner errors and real learner sen
 | Baseline: frozen ModernBERT-large + SVR | 0.529 | 0.784 | 570 |
 | **This model** (ModernBERT-base, fine-tuned) | **0.807** | **0.967** | 742 |
 
-On DaLAJ-GED dev (4,702 real learner sentences, independent of our design): ROC-AUC 0.876.
+On DaLAJ-GED (real learner Swedish, independent of our design): ROC-AUC **0.898** on test (4,371 sentences, run once), 0.876 on dev.
 Hardware: Google Colab, Tesla T4. All runs: [`results.csv`](results.csv).
 
 ## Use
