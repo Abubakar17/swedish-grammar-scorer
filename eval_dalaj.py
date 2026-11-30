@@ -6,8 +6,9 @@ We never look at DaLAJ while designing generators, so it is an honest held-out t
 unlike their 120-example toy set. Reports ROC-AUC overall and per error category
 (when the dataset provides one).
 
-The column names are detected automatically because they were not documented on the
-dataset page; run with --inspect first to print the raw format.
+Format (checked with --inspect): columns sentence, label, meta.
+  label: 1 = INCORRECT sentence, 0 = correct   (note: the opposite of our "good" direction)
+  meta["error_label"]: SweLL error tag of the incorrect sentence, e.g. "O" (orthography)
 """
 
 import argparse
@@ -19,20 +20,10 @@ from datasets import load_dataset
 from sklearn.metrics import roc_auc_score
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
-TEXT_KEYS = ("sentence", "text", "Sentence")
-LABEL_KEYS = ("label", "Label", "acceptable", "correct")
-CATEGORY_KEYS = ("error_tag", "error_label", "category", "meta", "error")
-
-
-def pick(row, keys):
-    return next((k for k in keys if k in row), None)
-
-
-def is_good(value):
-    """Map whatever the label column holds to True = correct sentence."""
-    if isinstance(value, str):
-        return value.strip().lower() in {"correct", "1", "acceptable", "grammatical", "true"}
-    return bool(value) if not isinstance(value, float) else value > 0.5
+# SweLL top-level error classes (first letter of the tag)
+CLASSES = {"O": "orthography (spelling, capitals)", "P": "punctuation", "L": "lexical (word choice)",
+           "M": "morphology (word forms)", "S": "syntax (word order, missing words)",
+           "C": "consistency", "X": "unintelligible"}
 
 
 @torch.inference_mode()
@@ -68,27 +59,29 @@ def main():
             print(json.dumps(r, ensure_ascii=False, default=str))
         return
 
-    tk, lk, ck = pick(rows[0], TEXT_KEYS), pick(rows[0], LABEL_KEYS), pick(rows[0], CATEGORY_KEYS)
-    assert tk and lk, f"unknown columns {list(rows[0])}; run with --inspect and edit TEXT/LABEL_KEYS"
-    texts = [r[tk] for r in rows]
-    good = [is_good(r[lk]) for r in rows]
+    texts = [r["sentence"] for r in rows]
+    good = [r["label"] == 0 for r in rows]            # DaLAJ: 0 = correct
     preds = score(texts, args.model)
 
     print(f"DaLAJ-GED {args.split}: {len(rows)} sentences, {sum(good)} correct")
     print(f"ROC-AUC overall: {roc_auc_score(good, preds):.3f}")
 
-    if ck:
-        # per category: incorrect sentences of that category vs. ALL correct sentences
-        good_scores = [p for p, g in zip(preds, good) if g]
-        by_cat = collections.defaultdict(list)
+    # per category: incorrect sentences with that tag vs ALL correct sentences
+    good_scores = [p for p, g in zip(preds, good) if g]
+
+    def report(title, key_fn, min_n):
+        groups = collections.defaultdict(list)
         for r, p, g in zip(rows, preds, good):
             if not g:
-                by_cat[str(r[ck])[:40]].append(p)
-        print(f"\nper category ('{ck}'), incorrect sentences vs all correct ones:")
-        for cat, ps in sorted(by_cat.items(), key=lambda kv: -len(kv[1])):
-            if len(ps) >= 20:
+                groups[key_fn(r["meta"].get("error_label") or "?")].append(p)
+        print(f"\n{title}")
+        for cat, ps in sorted(groups.items(), key=lambda kv: -len(kv[1])):
+            if len(ps) >= min_n:
                 auc = roc_auc_score([1] * len(good_scores) + [0] * len(ps), good_scores + ps)
                 print(f"  {cat:40s} n={len(ps):5d}  AUC {auc:.3f}")
+
+    report("by error class:", lambda t: f"{t[0]} {CLASSES.get(t[0], '')}", 1)
+    report("by detailed tag (n >= 30):", lambda t: t, 30)
 
 
 if __name__ == "__main__":
