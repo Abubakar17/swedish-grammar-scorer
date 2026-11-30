@@ -6,3 +6,8 @@ outputs/
 .ipynb_checkpoints/
 data/built/
 model/
+paper/*.aux
+paper/*.log
+paper/*.out
+paper/*.fls
+paper/*.fdb_latexmk

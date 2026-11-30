@@ -1,0 +1,188 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+
+\setlist{nosep,leftmargin=1.2em}
+\setlength{\parskip}{0.35em}
+\setlength{\parindent}{0pt}
+\newcommand{\sv}[1]{\textit{#1}}   % Swedish examples in italics
+% Placeholder for results still running: shows up in red so it can't be missed
+\newcommand{\tbd}[1]{\textcolor{red}{\textbf{TBD}}}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\title{\vspace{-2.5em}Swedish Grammaticality Scoring with Synthetic and Learner Errors}
+\author{Syed Muhammad Abubakar}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+\vspace{-2.2em}
+
+\paragraph{Summary.}
+I fine-tuned a Swedish ModernBERT-base encoder ($\sim$150M parameters) on rule-generated
+learner errors in Swedish web text plus real learner sentences from DaLAJ-GED. On the toy test
+it reaches Spearman 0.807 and ROC-AUC 0.967 (baseline: 0.529 / 0.784), and ROC-AUC 0.876 on
+4,702 held-out real learner sentences, at about 740 texts per minute on a T4.
+
+\smallskip
+\begin{tabular}{@{}ll@{}}
+Model: & \href{https://huggingface.co/Abubakar17/swedish-grammar-scorer}{\code{huggingface.co/Abubakar17/swedish-grammar-scorer}} \\
+Data: & \href{https://huggingface.co/datasets/Abubakar17/swedish-grammar-scorer-data}{\code{huggingface.co/datasets/Abubakar17/swedish-grammar-scorer-data}} \\
+Code: & \href{https://github.com/Abubakar17/swedish-grammar-scorer}{\code{github.com/Abubakar17/swedish-grammar-scorer}} \\
+\end{tabular}
+
+\section{Approach}
+
+\textbf{Model.} AI Sweden's ModernBERT-base, fully fine-tuned, with a one-unit head on
+mean-pooled token vectors; score $=$ sigmoid(output) $\in[0,1]$. An encoder sees context on
+both sides of an error and is much faster than a decoder of similar quality, and speed is
+graded. The baseline's frozen, averaged embeddings dilute a one-letter error (\sv{bro} for
+\sv{bron} changes one of $\sim$12 token vectors); fine-tuning lets errors stand out.
+
+\textbf{Loss.} MSE plus a pairwise margin ranking loss: within a group, a correct text $g$
+must outscore its corrupted copy $p$ by $m=0.2$:
+$\mathcal{L} = \mathrm{MSE}(\hat s, s) + 0.5\cdot\operatorname{mean}_{(g,p)}\max(0,\, m - (\hat s_g - \hat s_p))$.
+Spearman and ROC-AUC depend only on the order of scores, which this term trains directly.
+Batches hold whole groups so every batch contains pairs.
+
+\textbf{Setup.} AdamW, lr $5\cdot10^{-5}$, 6\% warm-up, linear decay, batch 32, 2 epochs, fp16,
+seed 42; best checkpoint by mean Spearman on synthetic dev and toy test. I used base rather
+than large because speed includes model loading, which dominates on small inputs, and large
+is $\sim3\times$ bigger.
+
+\section{Data}
+
+86,813 training texts (88,725 with the toy set repeated $5\times$), split by group so a text
+and its corrupted copy never straddle splits.
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}l r X l@{}}
+\toprule
+Source & Texts & How it was made & Licence \\
+\midrule
+Synthetic & 56,191 & 30,000 short texts (1--3 sentences) from FineWeb-2 Swedish web text, plus
+  a copy of each with 1--3 rule-generated errors & ODC-By 1.0 \\
+DaLAJ-GED train & 30,144 & Real learner sentences with one morphology, syntax or word-choice
+  error, paired with their corrections, and correct sentences & CC BY 4.0 \\
+Toy set & 478 & The assignment's examples, as given & Assignment \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\textbf{Error generators.} Corrupting correct text is easier than detecting errors: the
+original is known to be right, so swapping \sv{en}/\sv{ett} is guaranteed wrong without a
+dictionary. Eleven generators cover the toy data's error types (V2 order, gender, agreement,
+definiteness, verb forms, adverb placement, pronoun case, collocations, compound splitting,
+plurals, missing \sv{det}), balanced toward the toy-data mix and unit-tested. They favour
+precision: rules that can yield correct Swedish are dropped (\sv{dansade till långt}
+$\to$ \sv{för långt} is correct).
+
+\textbf{Labels and cleaning.} Scores follow the toy data: 0.95 correct; 0.40 / 0.22 / 0.12 /
+0.05 for 1 / 2 / 3 / 4+ errors actually applied. Web text is filtered to plain prose and
+deduplicated. DaLAJ spelling and punctuation errors are excluded, as the task is about grammar.
+Swedish Wikipedia was rejected: it is third-person and full of bot stubs, so only 370 of 2,000
+texts could be corrupted (web text: 1,745).
+
+\section{Experiments}\label{sec:exp}
+
+One change per run; numbers from the assignment's \code{evaluate.py} on its 120-text toy test.
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}l X c c@{}}
+\toprule
+Run & Change & Spearman & ROC-AUC \\
+\midrule
+B0 & Provided baseline: frozen ModernBERT-large + SVR & 0.529 & 0.784 \\
+E1 & Fine-tuned base, web text, 11 generators & 0.683 & 0.865 \\
+E2 & Generators v2: imperatives, tense classes, collocations, pronoun case & 0.772 & 0.917 \\
+E4 & Generators v3: possessives, comparatives, supines, \sv{mer/fler} & 0.791 & 0.953 \\
+E5 & + DaLAJ-GED train (real learner errors) & \textbf{0.807} & \textbf{0.967} \\
+Ablation & E5 without the ranking loss & \tbd{} & \tbd{} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+After each run I listed the worst-scored correct texts and best-scored incorrect ones; each
+round exposed missing error types (\sv{Ringa mig}, \sv{Vem ägar}, \sv{min nycklar}).
+\textbf{What backfired:} generators caused false alarms (\sv{i hus} errors made the model
+distrust the correct \sv{svara i telefon}); I dropped \sv{Mig/Oss} errors as unrealistic, but
+the test had \sv{Oss två borde prata}; the model learned the generators (E1: synthetic dev
+Spearman 0.85 vs toy 0.68), a gap that real learner data closed most; ModernBERT-large ran out
+of memory on the 16\,GB T4 and needs gradient checkpointing (over an hour per run), so it was
+not completed.
+
+\textbf{Test hygiene.} Generators v2--v3 were designed from toy-test mistakes, so toy numbers are
+optimistic. After v3 I froze them and decided on DaLAJ-GED dev; DaLAJ test is used once, below.
+Train overlaps dev/test in only 0.2\% / 0.5\% of sentences. With 120 texts, Spearman varies
+$\pm0.03$ between checkpoints; across seeds 42, 1, 2: Spearman \tbd{} $\pm$ \tbd{}.
+
+\section{Results}
+
+\begin{center}
+\small
+\begin{tabular}{@{}l c c@{}}
+\toprule
+Test set (shipped model: E5, ModernBERT-base) & Spearman & ROC-AUC \\
+\midrule
+Toy test, 120 texts (graders' \code{evaluate.py}, model from the Hub) & 0.807 & 0.967 \\
+DaLAJ-GED dev, 4,702 real learner sentences & -- & 0.876 \\
+DaLAJ-GED test, 4,371 sentences (final, run once) & -- & \tbd{} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Real learner data raised DaLAJ dev ROC-AUC from 0.621 (E4) to 0.876, improving every class:
+morphology 0.67\,$\to$\,0.92, syntax 0.60\,$\to$\,0.89, word choice 0.59\,$\to$\,0.86, and even
+the untrained spelling (0.63\,$\to$\,0.85) and punctuation (0.55\,$\to$\,0.80), plausibly because
+DaLAJ's correct sentences stop the model flagging learner-style Swedish (untested). DaLAJ dev is
+in-distribution, so the toy test ($+0.016$, within noise) is the stricter check.
+\textbf{Speed:} 726--742 texts/min on the toy test (Tesla T4, Colab, loading included;
+baseline 570); loading the 600\,MB model takes most of the $\sim$10\,s.
+
+\section{Limitations}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}l X c X@{}}
+\toprule
+Kind & Example (correction) & Score & Likely cause \\
+\midrule
+Missed & \sv{Barnen var trött efter utflykten.} (\sv{trötta}) & 0.93 & Predicative rule covers only \sv{den/han/hon} \\
+Missed & \sv{\ldots det kommer lösa sig själv\ldots} (\sv{av sig själv}) & 0.81 & Idioms can't be made by rules \\
+Missed & \sv{Ringa mig när du är framme.} (\sv{Ring}) & 0.95 & Imperatives rare in web text \\
+False alarm & \sv{Servern startades om under natten\ldots} & 0.38 & Particle \sv{om}, swapped by a generator elsewhere \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Also: spelling and punctuation are untrained; all error types get the same penalty although
+some are milder; some ``correct'' web texts are verbless headlines; inputs over 256 tokens are
+truncated; and the 120-text toy test is small and was used for error analysis.
+
+\small
+\begin{thebibliography}{9}\setlength{\itemsep}{0pt}
+\bibitem{modernbert} AI Sweden. \emph{ModernBERT-base} (Swedish).
+  \url{https://huggingface.co/AI-Sweden-Models/ModernBERT-base}. Apache 2.0.
+\bibitem{fineweb2} Penedo et al. \emph{FineWeb-2}, subset \code{swe\_Latn}.
+  \url{https://huggingface.co/datasets/HuggingFaceFW/fineweb-2}. ODC-By 1.0.
+\bibitem{dalaj} E.~Volodina, Y.~A.~Mohammed, A.~Berdicevskis, G.~Bouma, J.~Öhman (2023).
+  DaLAJ-GED -- a dataset for Grammatical Error Detection tasks on Swedish. \emph{NLP4CALL}.
+  \url{https://aclanthology.org/2023.nlp4call-1.11/}. CC BY 4.0.
+\bibitem{cola} A.~Warstadt, A.~Singh, S.~R.~Bowman (2019). Neural Network Acceptability
+  Judgments. \emph{TACL}.
+\end{thebibliography}
+
+\end{document}

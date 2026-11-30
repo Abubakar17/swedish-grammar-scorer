@@ -3,7 +3,7 @@
 Reads Swedish text and returns a score from 0 (poorly written) to 1 (grammatically correct).
 A Swedish ModernBERT fine-tuned on synthetic learner errors and real learner sentences.
 
-**Progress and decisions: [`NOTES.md`](NOTES.md)** · Colab runbook: [`notebooks/colab.ipynb`](notebooks/colab.ipynb)
+**Paper: [`paper/paper.pdf`](paper/paper.pdf)** · **Progress and decisions: [`NOTES.md`](NOTES.md)** · Colab runbook: [`notebooks/colab.ipynb`](notebooks/colab.ipynb)
 
 ## Results (assignment toy test, 120 texts, measured with the assignment's `evaluate.py`)
 
