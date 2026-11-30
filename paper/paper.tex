@@ -22,33 +22,27 @@
 \newcommand{\code}[1]{\texttt{#1}}
 
 \title{\vspace{-2.5em}Swedish Grammaticality Scoring with Synthetic and Learner Errors}
-\author{Syed Muhammad Abubakar}
-\date{December 2026}
+\author{Syed Muhammad Abubakar\\[0.3em]
+\small Model \href{https://huggingface.co/Abubakar17/swedish-grammar-scorer}{\code{Abubakar17/swedish-grammar-scorer}} \enspace
+Data \href{https://huggingface.co/datasets/Abubakar17/swedish-grammar-scorer-data}{\code{Abubakar17/swedish-grammar-scorer-data}}\\
+\small Code \url{https://github.com/Abubakar17/swedish-grammar-scorer}}
+\date{}
 
 \begin{document}
 \maketitle
-\vspace{-2.2em}
-
-\paragraph{Summary.}
-I fine-tuned a Swedish ModernBERT-base encoder ($\sim$150M parameters) on rule-generated
-learner errors in Swedish web text plus real learner sentences from DaLAJ-GED. On the toy test
-it reaches Spearman 0.807 and ROC-AUC 0.967 (baseline: 0.529 / 0.784), and ROC-AUC 0.876 on
-4,702 held-out real learner sentences, at about 740 texts per minute on a T4.
-
-\smallskip
-\begin{tabular}{@{}ll@{}}
-Model: & \href{https://huggingface.co/Abubakar17/swedish-grammar-scorer}{\code{huggingface.co/Abubakar17/swedish-grammar-scorer}} \\
-Data: & \href{https://huggingface.co/datasets/Abubakar17/swedish-grammar-scorer-data}{\code{huggingface.co/datasets/Abubakar17/swedish-grammar-scorer-data}} \\
-Code: & \href{https://github.com/Abubakar17/swedish-grammar-scorer}{\code{github.com/Abubakar17/swedish-grammar-scorer}} \\
-\end{tabular}
+\vspace{-3.5em}
 
 \section{Approach}
 
-\textbf{Model.} AI Sweden's ModernBERT-base, fully fine-tuned, with a one-unit head on
-mean-pooled token vectors; score $=$ sigmoid(output) $\in[0,1]$. An encoder sees context on
-both sides of an error and is much faster than a decoder of similar quality, and speed is
-graded. The baseline's frozen, averaged embeddings dilute a one-letter error (\sv{bro} for
-\sv{bron} changes one of $\sim$12 token vectors); fine-tuning lets errors stand out.
+\textbf{Model.} AI Sweden's ModernBERT-base ($\sim$150M parameters), fully fine-tuned, with a
+one-unit head on mean-pooled token vectors; score $=$ sigmoid(output) $\in[0,1]$.
+
+\textbf{Why not the alternatives.} \emph{Feature extraction} (the baseline's frozen embeddings + SVR)
+dilutes a one-letter error: \sv{bro} for \sv{bron} changes one of $\sim$12 averaged token vectors.
+\emph{Decoders} (perplexity) and \emph{prompting} read left to right, confuse rare words with
+errors and are far slower, and speed is graded; the 1.3B limit also excludes strong LLMs.
+\emph{Encoder-decoders} would have to generate a correction first, which is slower still. A
+fine-tuned encoder sees both sides of an error in one fast forward pass.
 
 \textbf{Loss.} MSE plus a pairwise margin ranking loss: within a group, a correct text $g$
 must outscore its corrupted copy $p$ by $m=0.2$:
@@ -57,7 +51,7 @@ Spearman and ROC-AUC depend only on the order of scores, which this term trains 
 Batches hold whole groups so every batch contains pairs.
 
 \textbf{Setup.} AdamW, lr $5\cdot10^{-5}$, 6\% warm-up, linear decay, batch 32, 2 epochs, fp16,
-seed 42; best checkpoint by mean Spearman on synthetic dev and toy test. I used base rather
+seed 42. I used base rather
 than large because speed includes model loading, which dominates on small inputs, and large
 is $\sim3\times$ bigger.
 
@@ -83,21 +77,26 @@ Toy set & 478 & The assignment's examples, as given & Assignment \\
 
 \textbf{Error generators.} Corrupting correct text is easier than detecting errors: the
 original is known to be right, so swapping \sv{en}/\sv{ett} is guaranteed wrong without a
-dictionary. Eleven generators cover the toy data's error types (V2 order, gender, agreement,
+dictionary. Eleven unit-tested generators cover the toy data's error types (V2 order, gender, agreement,
 definiteness, verb forms, adverb placement, pronoun case, collocations, compound splitting,
-plurals, missing \sv{det}), balanced toward the toy-data mix and unit-tested. They favour
-precision: rules that can yield correct Swedish are dropped (\sv{dansade till långt}
-$\to$ \sv{för långt} is correct).
+plurals, missing \sv{det}), balanced to its mix. Rules that can yield correct Swedish are
+dropped (\sv{dansade till långt} $\to$ \sv{för långt} is correct).
 
-\textbf{Labels and cleaning.} Scores follow the toy data: 0.95 correct; 0.40 / 0.22 / 0.12 /
-0.05 for 1 / 2 / 3 / 4+ errors actually applied. Web text is filtered to plain prose and
-deduplicated. DaLAJ spelling and punctuation errors are excluded, as the task is about grammar.
-Swedish Wikipedia was rejected: it is third-person and full of bot stubs, so only 370 of 2,000
-texts could be corrupted (web text: 1,745).
+\textbf{Labels.} The scale copies the toy data: correct texts 0.95; synthetic copies 0.40 /
+0.22 / 0.12 / 0.05 for the 1 / 2 / 3 / 4+ errors actually applied. DaLAJ sentences have exactly
+one error, so incorrect ones get 0.40 and correct ones 0.95; toy examples keep their own scores.
+
+\textbf{Cleaning.} Web text is filtered to plain prose (no URLs, brackets, digit-heavy lines, boilerplate) and
+deduplicated; DaLAJ spelling and punctuation errors are excluded, as the task is grammar. Swedish
+Wikipedia was rejected: third-person bot stubs let only 370 of 2,000 texts be corrupted (web: 1,745).
 
 \section{Experiments}\label{sec:exp}
 
-One change per run; numbers from the assignment's \code{evaluate.py} on its 120-text toy test.
+\textbf{Evaluation.} Metrics are the graded ones, Spearman and ROC-AUC, plus ROC-AUC per error
+class on DaLAJ-GED. Test sets: the assignment's 120-text toy test via its own \code{evaluate.py};
+DaLAJ-GED dev (4,702 real learner sentences) for decisions; DaLAJ-GED test once at the end.
+Training keeps the checkpoint with the best mean Spearman on a 2\% synthetic dev split and the
+toy test. One change per run, fixed settings and seed:
 
 \begin{center}
 \small
@@ -115,19 +114,17 @@ Ablation & E5 without the ranking loss & \tbd{} & \tbd{} \\
 \end{tabularx}
 \end{center}
 
-After each run I listed the worst-scored correct texts and best-scored incorrect ones; each
-round exposed missing error types (\sv{Ringa mig}, \sv{Vem ägar}, \sv{min nycklar}).
-\textbf{What backfired:} generators caused false alarms (\sv{i hus} errors made the model
-distrust the correct \sv{svara i telefon}); I dropped \sv{Mig/Oss} errors as unrealistic, but
-the test had \sv{Oss två borde prata}; the model learned the generators (E1: synthetic dev
-Spearman 0.85 vs toy 0.68), a gap that real learner data closed most; ModernBERT-large ran out
-of memory on the 16\,GB T4 and needs gradient checkpointing (over an hour per run), so it was
-not completed.
+Error analysis after each run (worst-scored correct and best-scored incorrect texts) exposed the
+missing error types (\sv{Ringa mig}, \sv{Vem ägar}, \sv{min nycklar}). \textbf{What didn't work:}
+generators caused false alarms (\sv{i hus} errors made the correct \sv{svara i telefon} suspect);
+dropping \sv{Mig/Oss} errors as unrealistic was wrong (test: \sv{Oss två borde prata}); the model
+learned the generators (E1: synthetic dev 0.85 vs toy 0.68), a gap real data closed most; and
+ModernBERT-large ran out of memory on the 16\,GB T4 (with gradient checkpointing, over an hour
+per run; not completed).
 
-\textbf{Test hygiene.} Generators v2--v3 were designed from toy-test mistakes, so toy numbers are
-optimistic. After v3 I froze them and decided on DaLAJ-GED dev; DaLAJ test is used once, below.
-Train overlaps dev/test in only 0.2\% / 0.5\% of sentences. With 120 texts, Spearman varies
-$\pm0.03$ between checkpoints; across seeds 42, 1, 2: Spearman \tbd{} $\pm$ \tbd{}.
+Since v2--v3 were designed from toy-test mistakes, toy numbers are optimistic, so I then froze
+the generators and decided on DaLAJ dev (train overlaps dev/test in 0.2\%/0.5\% of sentences).
+With 120 texts Spearman varies $\pm0.03$ between checkpoints; across seeds 42, 1, 2: \tbd{} $\pm$ \tbd{}.
 
 \section{Results}
 
@@ -144,10 +141,9 @@ DaLAJ-GED test, 4,371 sentences (final, run once) & -- & \tbd{} \\
 \end{tabular}
 \end{center}
 
-Real learner data raised DaLAJ dev ROC-AUC from 0.621 (E4) to 0.876, improving every class:
-morphology 0.67\,$\to$\,0.92, syntax 0.60\,$\to$\,0.89, word choice 0.59\,$\to$\,0.86, and even
-the untrained spelling (0.63\,$\to$\,0.85) and punctuation (0.55\,$\to$\,0.80), plausibly because
-DaLAJ's correct sentences stop the model flagging learner-style Swedish (untested). DaLAJ dev is
+Real learner data raised DaLAJ dev ROC-AUC from 0.621 (E4) to 0.876; by class: morphology 0.92,
+syntax 0.89, word choice 0.86, and even untrained spelling 0.85 and punctuation 0.80, plausibly
+because DaLAJ's correct sentences stop the model flagging learner style (untested). DaLAJ dev is
 in-distribution, so the toy test ($+0.016$, within noise) is the stricter check.
 \textbf{Speed:} 726--742 texts/min on the toy test (Tesla T4, Colab, loading included;
 baseline 570); loading the 600\,MB model takes most of the $\sim$10\,s.
@@ -168,9 +164,8 @@ False alarm & \sv{Servern startades om under natten\ldots} & 0.38 & Particle \sv
 \end{tabularx}
 \end{center}
 
-Also: spelling and punctuation are untrained; all error types get the same penalty although
-some are milder; some ``correct'' web texts are verbless headlines; inputs over 256 tokens are
-truncated; and the 120-text toy test is small and was used for error analysis.
+Also: spelling and punctuation are untrained; every error type gets the same penalty; some
+``correct'' web texts are verbless headlines; inputs over 256 tokens are truncated.
 
 \small
 \begin{thebibliography}{9}\setlength{\itemsep}{0pt}
